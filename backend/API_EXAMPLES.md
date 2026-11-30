@@ -3,15 +3,17 @@
 Base URL: `http://localhost:5000`
 
 ## 1. Authentication (Login as Admin)
-You must login first to get the `token`.
+There is no default admin. Register an account through the app or
+`POST /api/auth/register`, then promote it on the server with
+`cd backend && npm run make-admin -- you@example.com`. Log in to get the `token`.
 
 **Endpoint:** `POST /api/auth/login`
 
 **Request Body:**
 ```json
 {
-  "email": "admin@example.com",
-  "password": "admin123"
+  "email": "you@example.com",
+  "password": "<your password>"
 }
 ```
 
@@ -19,8 +21,8 @@ You must login first to get the `token`.
 ```json
 {
   "_id": "65b...",
-  "name": "Admin",
-  "email": "admin@example.com",
+  "name": "You",
+  "email": "you@example.com",
   "type": "admin",
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 }
@@ -39,18 +41,13 @@ You must login first to get the `token`.
 **Request Body:**
 ```json
 {
+  "city": "kolkata",
   "name": "Central Station",
   "lines": [
-    {
-      "line": "Red Line",
-      "sequence": 1
-    },
-    {
-      "line": "Blue Line",
-      "sequence": 5
-    }
+    { "line": "Purple Line", "sequence": 8, "minutesToNext": 3, "kmToNext": 1.2 }
   ],
-  "isInterchange": true
+  "x": 200,
+  "y": 750
 }
 ```
 
@@ -59,8 +56,9 @@ You must login first to get the `token`.
 {
   "_id": "65b...",
   "name": "Central Station",
+  "city": "kolkata",
   "lines": [...],
-  "isInterchange": true
+  "isInterchange": false
 }
 ```
 

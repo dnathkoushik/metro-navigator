@@ -1,126 +1,136 @@
-# Metro Navigator Backend
+# Metro Navigator
 
-The backend service for the Metro Navigator application, built with Node.js, Express, and MongoDB. This service handles user authentication, station management, and intelligent pathfinding algorithms.
+[![CI](https://github.com/dnathkoushik/metro-navigator/actions/workflows/ci.yml/badge.svg)](https://github.com/dnathkoushik/metro-navigator/actions/workflows/ci.yml)
 
-## 🚀 Key Features
+Route planning on the metro networks of six Indian cities (Kolkata, Delhi, Mumbai,
+Bangalore, Chennai, Hyderabad; 33–91 stations each). The stack is a Node.js, Express and
+MongoDB API with a Vite frontend that draws each network as an SVG map.
 
-*   **User Authentication**: Secure registration and login using JWT.
-*   **Station Management**: API to retrieve all metro stations.
-*   **Intelligent Pathfinding**:
-    *   **Minimum Stations**: Finds the path with the fewest stops (BFS).
-    *   **Minimum Time**: Finds the quickest path considering travel time and **interchange penalties** (Weighted Dijkstra).
-    *   **Minimum Cost**: Calculates the cheapest path based on distance-based fare rules.
-*   **Admin Dashboard**:
-    *   **Station Management**: Add or remove stations dynamically.
-    *   **User Management**: Block/Unblock users to restrict access.
+- **Fewest stations:** breadth-first search.
+- **Fastest:** Dijkstra over (station, line) states. Each segment's minutes count, plus
+  5 minutes for every change of line, so a direct route can beat a shorter one with a
+  change.
+- **Cheapest:** the shortest-distance route (Dijkstra on km) and its fare from distance
+  slabs.
+- JWT accounts. Admins add and delete stations and block users.
 
-## 🛠️ Tech Stack
+## How routing works
 
-*   **Runtime**: Node.js
-*   **Framework**: Express.js
-*   **Frontend**: Vite (Vanilla JS)
-*   **Database**: MongoDB
-*   **ODM**: Mongoose
-*   **Authentication**: JSON Web Tokens (JWT) & bcryptjs
-*   **Validation**: Joi
+`backend/routing/` holds the algorithms. They are pure functions with no database access,
+which makes them testable on their own.
 
-## 📦 Getting Started
+- `graph.js` builds one city's graph. Nodes are station ids, and edges join consecutive
+  stations on a line. Two cities can share a line name ("Blue Line") or a station name
+  without their graphs touching.
+- `search.js` holds `fewestStops` (BFS) and `cheapest` (Dijkstra with a penalty per
+  change of line). `cheapest` returns the route's legs, one per line ridden.
+- `heap.js` is a binary min-heap.
+- `cache.js` keeps one built graph per city. Adding or deleting a station through the
+  API invalidates that city's graph.
 
-### Prerequisites
+**Segment data.** A station's entry for a line may carry `minutesToNext` and
+`kmToNext` for the segment to the next station. The seed data has neither: its `x`/`y`
+values are positions on the schematic map, not distances. Every segment therefore
+counts as 2 minutes and 1.5 km. With those defaults the cheapest route is also the one
+with the fewest stations, and the fastest differs only where a change of line costs more
+than the stops it saves.
 
-*   Node.js (v14+)
-*   MongoDB (Local or Atlas)
+## Getting started
 
-### Installation
+Requires Node.js 20+ (the frontend's Vite 7 needs 20.19+) and MongoDB.
 
-1.  Clone the repository:
-    ```bash
-    git clone https://github.com/dnathkoushik/metro-navigator.git
-    cd metro-navigator
-    ```
+```bash
+git clone https://github.com/dnathkoushik/metro-navigator.git
+cd metro-navigator
+npm install && (cd backend && npm install)
 
-2.  Install dependencies (Root & Backend):
-    ```bash
-    npm install
-    cd backend && npm install
-    ```
+cp backend/.env.example backend/.env
+# set JWT_SECRET to 32+ random characters, e.g.:
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
-3.  Set up environment variables:
-    Create a `.env` file in the `backend` root and add:
-    ```env
-    PORT=5000
-    MONGO_URI=your_mongodb_connection_string
-    JWT_SECRET=your_jwt_secret_key
-    ```
+docker run -d --name metro-mongo -p 27017:27017 mongo:7    # or any MongoDB
+(cd backend && npm run data:import)                         # the six cities
+(cd backend && npm run dev)                                 # API on :5000
+npm run dev                                                 # frontend (index.html, admin.html)
+```
 
-4.  Seed the Database (Optional):
-    Populate the database with initial station data.
-    ```bash
-    cd backend
-    npm run data:import
-    ```
+The server refuses to start without `MONGO_URI`, or with a `JWT_SECRET` shorter than
+32 characters. It has no default admin. Register in the app, then promote that account:
 
+```bash
+cd backend && npm run make-admin -- you@example.com
+```
 
-5.  Run the application:
-    *   **Backend**: `cd backend && npm run dev`
-    *   **Frontend**: `npm run dev` (from root)
+The API caches each city's graph in memory. Restart it after re-running the seeder.
+For a separately hosted API, build the frontend with `VITE_API_URL=https://.../api`.
 
-## 📚 API Documentation (User Side)
+## Tests
 
-All endpoints are prefixed with `/api`.
+```bash
+docker run -d --rm --name metro-test-mongo -p 127.0.0.1:27018:27017 mongo:7
+cd backend && npm test          # MONGO_TEST_URI overrides mongodb://127.0.0.1:27018
+```
 
-### 1. Authentication
+- `test/routing.test.js` needs no database. It checks known routes on small networks
+  and on the Kolkata data. It then checks every ordered pair of stations in all six
+  cities (18,006 pairs): fewest stops against Floyd–Warshall, and time and distance
+  against Bellman–Ford over (station, line) states. Each route's cost is recomputed from
+  its legs.
+- `test/api.test.js`, `auth.test.js` and `admin.test.js` drive the Express app with
+  supertest against a real MongoDB, one database per file. They cover:
+  - cities never sharing a graph, with 404s for an unknown city or station;
+  - that nobody can register as an admin;
+  - rejected tokens: a deleted account, or another signing secret;
+  - concurrent sign-ups with one email;
+  - error responses without stack traces;
+  - blocking, and adding or deleting stations with the route cache.
 
-| Method | Endpoint | Description | Auth Required | Body |
-| :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/auth/register` | Register a new user | No | `{ "name": "John", "email": "john@example.com", "password": "pass" }` |
-| `POST` | `/auth/login` | Login user & get token | No | `{ "email": "john@example.com", "password": "pass" }` |
-| `GET` | `/auth/profile` | Get current user details | **Yes** | N/A |
+CI (`.github/workflows/ci.yml`) runs the tests on Node 20 and 22 against MongoDB 7,
+and builds the frontend.
 
-### 2. Stations
+## API
 
-| Method | Endpoint | Description | Auth Required | Response |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/stations` | Get list of all stations | No | `[ { "name": "Station A", ... }, ... ]` |
+Every endpoint is under `/api`. Path and admin endpoints need `Authorization: Bearer <token>`.
 
-### 3. Path Finding
-
-All path finding endpoints require a valid JWT token in the `Authorization` header (`Bearer <token>`).
-
-| Method | Endpoint | Query Type | Description | Body |
-| :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/path/min-stations` | **Min Stations** | Path with fewest stops | `{ "from": "Station A", "to": "Station B" }` |
-| `POST` | `/path/min-time` | **Min Time** | Quickest path (time-weighted + transfers) | `{ "from": "Station A", "to": "Station B" }` |
-| `POST` | `/path/min-cost` | **Min Cost** | Cheapest path (fare calculated) | `{ "from": "Station A", "to": "Station B" }` |
-
-### 4. Admin Management
-
-All admin endpoints require a valid **Admin Token** in the `Authorization` header.
-
-| Method | Endpoint | Description | Body |
+| Method | Endpoint | Body | Notes |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/admin/stations` | Add a new station | `{ "name": "Station X", "lines": [{"line": "Red", "sequence": 10}] }` |
-| `DELETE` | `/admin/stations/:id` | Delete a station | N/A |
-| `PUT` | `/admin/users/:id/block` | Block/Unblock a user | N/A |
+| `POST` | `/auth/register` | `{ name, email, password }` | always creates a rider; a `type` field is rejected |
+| `POST` | `/auth/login` | `{ email, password }` | returns a JWT valid for 30 days |
+| `GET` | `/auth/profile` | | |
+| `GET` | `/cities` | | active cities |
+| `GET` | `/cities/:slug/stations` | | one city's stations |
+| `POST` | `/path/min-stations` | `{ from, to, citySlug }` | `path`, `stationsCount` |
+| `POST` | `/path/min-time` | `{ from, to, citySlug }` | `path`, `time` (min), `legs`, `transfers` |
+| `POST` | `/path/min-cost` | `{ from, to, citySlug }` | `path`, `distance`, `cost` (₹), `legs` |
+| `POST` | `/admin/stations` | `{ city, name, lines: [{ line, sequence, minutesToNext?, kmToNext? }], x, y }` | `city` is the slug |
+| `DELETE` | `/admin/stations/:id` | | |
+| `PUT` | `/admin/users/:id/block` | | toggles; admins cannot be blocked |
 
-## 🏗️ Folder Structure
+`citySlug` is required. An unknown city, or a station that is not in that city, gives
+404. Non-admins get 403 on admin routes.
+
+## Layout
 
 ```
 backend/
-├── config/         # Database configuration
-├── controllers/    # API Logic (Auth, Path, Station)
-├── middleware/     # Auth & Validation Middleware
-├── models/         # Mongoose Models (User, Station)
-├── routes/         # API Route definitions
-├── utils/          # Helper functions (Token generation)
-├── seeder.js       # Script to seed database
-└── server.js       # Entry point
+├── app.js          # Express app (used by the tests)
+├── server.js       # checks the environment, connects to MongoDB, listens
+├── routing/        # graph, BFS/Dijkstra, heap, per-city cache
+├── controllers/    middleware/    models/    routes/
+├── data/cities.js  # the six networks
+├── utils/          # seedCity, generateToken
+├── scripts/        # makeAdmin.js
+├── seeder.js
+└── test/
+index.html, admin.html, src/   # Vite frontend
 ```
 
-## 🤝 Contributing
+## Limitations
 
-1.  Fork the Project
-2.  Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3.  Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4.  Push to the Branch (`git push origin feature/AmazingFeature`)
-5.  Open a Pull Request
+- No measured segment times or distances (see above), so the times and fares are
+  estimates from per-stop defaults.
+- In the data, Kolkata's Purple Line (Joka–Majerhat) shares no station with the other
+  lines, so no route connects it to them.
+- The graph cache lives in one process. Several API processes would each need their own
+  invalidation, for example through a change stream.
+- No hosted demo yet.

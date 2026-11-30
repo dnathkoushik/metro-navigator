@@ -1,4 +1,4 @@
-const API_URL = 'http://localhost:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 // Selectors
 const loginSection = document.getElementById('login-section');
@@ -8,6 +8,7 @@ const logoutBtn = document.getElementById('logout-btn');
 const addStationForm = document.getElementById('add-station-form');
 const blockUserForm = document.getElementById('block-user-form');
 const stationsList = document.getElementById('stations-list');
+const citySelect = document.getElementById('station-city');
 
 // State
 let token = localStorage.getItem('adminToken');
@@ -78,39 +79,47 @@ logoutBtn.addEventListener('click', () => {
     showLogin();
 });
 
-// Station Management
+// Station Management: the stations of the city chosen in the form
+async function loadCities() {
+    const res = await fetch(`${API_URL}/cities`);
+    const cities = await res.json();
+    citySelect.replaceChildren(...cities.map(c => new Option(c.name, c.slug)));
+}
+
 async function fetchStations() {
     try {
-        const res = await fetch(`${API_URL}/stations`);
+        if (!citySelect.options.length) await loadCities();
+        const res = await fetch(`${API_URL}/cities/${citySelect.value}/stations`);
         const data = await res.json();
         renderStations(data);
     } catch (err) {
         console.error(err);
-        stationsList.innerHTML = '<p style="color: red">Failed to load stations</p>';
+        stationsList.textContent = 'Failed to load stations';
     }
 }
 
+citySelect.addEventListener('change', fetchStations);
+
+// Built with textContent, never innerHTML: station names are user input.
 function renderStations(stations) {
-    stationsList.innerHTML = '';
-    stations.forEach(station => {
+    stationsList.replaceChildren(...stations.map(station => {
         const div = document.createElement('div');
         div.className = 'station-item';
-        div.innerHTML = `
-      <div>
-        <strong style="color: var(--text-main)">${station.name}</strong>
-        <div style="font-size: 0.8rem; color: var(--text-muted)">
-            Lines: ${station.lines.map(l => l.line).join(', ')}
-        </div>
-      </div>
-      <button class="btn-danger" data-id="${station._id}">Delete</button>
-    `;
-        stationsList.appendChild(div);
-    });
-
-    // Attach delete handlers
-    document.querySelectorAll('.btn-danger').forEach(btn => {
-        btn.addEventListener('click', (e) => deleteStation(e.target.dataset.id));
-    });
+        const info = document.createElement('div');
+        const name = document.createElement('strong');
+        name.style.color = 'var(--text-main)';
+        name.textContent = station.name;
+        const lines = document.createElement('div');
+        lines.style.cssText = 'font-size: 0.8rem; color: var(--text-muted)';
+        lines.textContent = 'Lines: ' + station.lines.map(l => `${l.line} #${l.sequence}`).join(', ');
+        info.append(name, lines);
+        const del = document.createElement('button');
+        del.className = 'btn-danger';
+        del.textContent = 'Delete';
+        del.addEventListener('click', () => deleteStation(station._id));
+        div.append(info, del);
+        return div;
+    }));
 }
 
 // Add Station
@@ -121,7 +130,7 @@ addStationForm.addEventListener('submit', async (e) => {
     const linesRaw = document.getElementById('station-lines').value;
     const x = Number(document.getElementById('station-x').value);
     const y = Number(document.getElementById('station-y').value);
-    const isInterchange = document.getElementById('is-interchange').checked;
+    const city = citySelect.value;
 
     try {
         let lines;
@@ -137,14 +146,16 @@ addStationForm.addEventListener('submit', async (e) => {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
             },
-            body: JSON.stringify({ name, lines, isInterchange, x, y })
+            body: JSON.stringify({ city, name, lines, x, y })
         });
 
         const data = await res.json();
         if (!res.ok) throw new Error(data.message);
 
         alert('Station added successfully');
+        const chosen = citySelect.value;
         addStationForm.reset();
+        citySelect.value = chosen;
         fetchStations(); // Refresh list
     } catch (err) {
         alert(err.message);

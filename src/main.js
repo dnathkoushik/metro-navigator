@@ -1,6 +1,11 @@
 import './style.css'
 
-const API_URL = 'http://localhost:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
+// Line, station and city names come from the database and admins can edit them:
+// escape them before they go into an HTML string.
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, ch =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 // ─── State ────────────────────────────────────────────────────────────────────
 let stations = [];
@@ -151,7 +156,7 @@ function renderCityCards(cities) {
     const emoji = CITY_EMOJIS[city.slug] || '🚇';
     const gradient = CITY_GRADIENTS[city.slug] || 'linear-gradient(135deg, var(--primary), var(--secondary))';
     return `
-    <div class="city-card" data-slug="${city.slug}" style="animation-delay: ${i * 0.07}s">
+    <div class="city-card" data-slug="${escapeHtml(city.slug)}" style="animation-delay: ${i * 0.07}s">
       <div class="city-card-header">
         <div class="city-icon" style="background: ${gradient}">
           ${emoji}
@@ -161,9 +166,9 @@ function renderCityCards(cities) {
           Active
         </div>
       </div>
-      <div class="city-name">${city.name}</div>
-      <div class="city-state">${city.state}</div>
-      <div class="city-description">${city.description || 'Explore the metro network of this city.'}</div>
+      <div class="city-name">${escapeHtml(city.name)}</div>
+      <div class="city-state">${escapeHtml(city.state)}</div>
+      <div class="city-description">${escapeHtml(city.description || 'Explore the metro network of this city.')}</div>
       <div class="city-stats">
         <div class="city-stat">
           <div class="city-stat-value">${city.totalLines || '—'}</div>
@@ -357,7 +362,7 @@ function renderLineLegend() {
       ${[...lineSet].map(line => `
         <div class="legend-item">
           <div class="legend-dot" style="background:${getLineColor(line)}"></div>
-          <span>${line}</span>
+          <span>${escapeHtml(line)}</span>
         </div>`).join('')}
     </div>`;
   panel.appendChild(wrapper);

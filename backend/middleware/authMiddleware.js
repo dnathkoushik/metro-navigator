@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const asyncHandler = require('express-async-handler');
 const User = require('../models/User');
 
@@ -18,10 +19,9 @@ const registerValidation = (req, res, next) => {
             'string.min': 'Password must be at least 6 characters',
             'string.empty': 'Password is required',
             'any.required': 'Password is required'
-        }),
-        type: Joi.string().valid('user', 'admin').default('user').messages({
-            'any.only': 'Type must be either user or admin'
         })
+        // No `type`: every account starts as a user. Joi rejects unknown keys, so a
+        // request asking for admin gets 400. Admins are made with scripts/makeAdmin.js.
     });
 
     const { error } = schema.validate(req.body);
@@ -58,46 +58,42 @@ const loginValidation = (req, res, next) => {
 };
 
 const protect = asyncHandler(async (req, res, next) => {
-    let token;
-
-    if (
-        req.headers.authorization &&
-        req.headers.authorization.startsWith('Bearer')
-    ) {
-        try {
-            // Get token from header
-            token = req.headers.authorization.split(' ')[1];
-
-            // Verify token
-            const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-            // Get user from the token
-            req.user = await User.findById(decoded.id).select('-password');
-
-            if (req.user && req.user.isBlocked) {
-                res.status(401);
-                throw new Error('User is blocked');
-            }
-
-            next();
-        } catch (error) {
-            console.log(error);
-            res.status(401);
-            throw new Error('Not authorized');
-        }
-    }
-
-    if (!token) {
+    const header = req.headers.authorization || '';
+    if (!header.startsWith('Bearer ')) {
         res.status(401);
         throw new Error('Not authorized, no token');
     }
+
+    let decoded;
+    try {
+        decoded = jwt.verify(header.slice('Bearer '.length), process.env.JWT_SECRET);
+    } catch {
+        res.status(401);
+        throw new Error('Not authorized, invalid token');
+    }
+
+    // A valid signature is not enough: the account must still exist and not be blocked.
+    const user = mongoose.isValidObjectId(decoded.id)
+        ? await User.findById(decoded.id).select('-password')
+        : null;
+    if (!user) {
+        res.status(401);
+        throw new Error('Not authorized, user not found');
+    }
+    if (user.isBlocked) {
+        res.status(401);
+        throw new Error('User is blocked');
+    }
+
+    req.user = user;
+    next();   // outside any try: errors from later handlers keep their own status
 });
 
 const admin = (req, res, next) => {
     if (req.user && req.user.type === 'admin') {
         next();
     } else {
-        res.status(401);
+        res.status(403);
         throw new Error('Not authorized as an admin');
     }
 };
@@ -106,7 +102,7 @@ const user = (req, res, next) => {
     if (req.user && req.user.type === 'user') {
         next();
     } else {
-        res.status(401);
+        res.status(403);
         throw new Error('Not authorized as a user');
     }
 };

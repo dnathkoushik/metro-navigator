@@ -34,7 +34,7 @@ const authUser = asyncHandler(async (req, res) => {
 // @route   POST /api/auth/register
 // @access  Public
 const registerUser = asyncHandler(async (req, res) => {
-    const { name, email, password, type } = req.body;
+    const { name, email, password } = req.body;
 
     if (!name || !email || !password) {
         res.status(400);
@@ -53,13 +53,18 @@ const registerUser = asyncHandler(async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    // Create user
-    const user = await User.create({
-        name,
-        email,
-        password: hashedPassword,
-        type: type || 'user',
-    });
+    // Create user. The role is never taken from the request. The unique index on
+    // email settles concurrent sign-ups that all passed the check above.
+    let user;
+    try {
+        user = await User.create({ name, email, password: hashedPassword, type: 'user' });
+    } catch (error) {
+        if (error.code === 11000) {
+            res.status(400);
+            throw new Error('User already exists');
+        }
+        throw error;
+    }
 
     if (user) {
         res.status(201).json({

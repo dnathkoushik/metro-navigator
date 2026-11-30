@@ -57,6 +57,10 @@ const deleteStation = asyncHandler(async (req, res) => {
 const blockUser = asyncHandler(async (req, res) => {
     const user = await User.findById(req.params.id);
 
+    if (user && user.type === 'admin') {
+        res.status(400);
+        throw new Error('Admin accounts cannot be blocked');
+    }
     if (user) {
         user.isBlocked = !user.isBlocked;
         const updatedUser = await user.save();

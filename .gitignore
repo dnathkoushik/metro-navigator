@@ -8,6 +8,11 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+
+# Secrets: copy backend/.env.example to backend/.env
+.env
+.env.*
+!.env.example
 dist
 dist-ssr
 *.local

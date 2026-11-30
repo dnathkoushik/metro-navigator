@@ -1,34 +1,24 @@
 const dotenv = require('dotenv');
-const connectDB = require('./config/db');
-const User = require('./models/User');
-const bcrypt = require('bcryptjs');
 
 dotenv.config();
 
-// Connect to database (will vary based on ENV)
-connectDB().then(async () => {
-    try {
-        const adminExists = await User.findOne({ type: 'admin' });
+// Refuse to start without the settings that keep the API safe: there is no
+// default JWT secret and no default admin account.
+const missing = ['MONGO_URI', 'JWT_SECRET'].filter(name => !process.env[name]);
+if (missing.length) {
+    console.error(`Missing environment variables: ${missing.join(', ')} (see backend/.env.example)`);
+    process.exit(1);
+}
+if (process.env.JWT_SECRET.length < 32) {
+    console.error('JWT_SECRET must be at least 32 characters (see backend/.env.example)');
+    process.exit(1);
+}
 
-        if (!adminExists) {
-            const salt = await bcrypt.genSalt(10);
-            const hashedPassword = await bcrypt.hash('admin123', salt);
-
-            await User.create({
-                name: 'Admin',
-                email: 'admin@example.com',
-                password: hashedPassword,
-                type: 'admin'
-            });
-            console.log('Default admin user created');
-        }
-    } catch (error) {
-        console.error('Error creating default admin:', error);
-    }
-});
-
+const connectDB = require('./config/db');
 const app = require('./app');
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+connectDB().then(() => {
+    app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+});

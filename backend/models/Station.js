@@ -18,7 +18,11 @@ const stationSchema = mongoose.Schema({
         sequence: {
             type: Number,
             required: true
-        }
+        },
+        // Optional measured data for the segment to the next station on this line.
+        // Without it routing assumes 2 min and 1.5 km (routing/graph.js).
+        minutesToNext: { type: Number, min: 0 },
+        kmToNext: { type: Number, min: 0 }
     }],
     isInterchange: {
         type: Boolean,

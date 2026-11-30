@@ -13,22 +13,7 @@ const User = require('../models/User');
 
 const MONGO_URI = process.env.MONGO_TEST_URI || 'mongodb://127.0.0.1:27018';
 
-// Testville: S-P-Q-T on the Red Line takes 3 stops and no change; S-M-T takes 2
-// stops but changes from Green to Blue at M.
-const testville = {
-    name: 'Testville', slug: 'testville', state: 'Test', description: 'fixture',
-    lines: [
-        { name: 'Red Line', stations: ['S', 'P', 'Q', 'T'] },
-        { name: 'Green Line', stations: ['S', 'M'] },
-        { name: 'Blue Line', stations: ['M', 'T', 'U'] }
-    ]
-};
-
-// Otherville reuses a line name and a station name from Testville.
-const otherville = {
-    name: 'Otherville', slug: 'otherville', state: 'Test', description: 'fixture',
-    lines: [{ name: 'Red Line', stations: ['Q', 'Z'] }]
-};
+const { testville, otherville } = require('./helpers.data');
 
 // One database per test file, because node --test runs files in parallel.
 async function connect(file) {

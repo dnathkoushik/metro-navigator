@@ -6,11 +6,16 @@ const validatePathQuery = (req, res, next) => {
             'string.empty': 'Start station (from) is required',
             'any.required': 'Start station (from) is required'
         }),
-        to: Joi.string().required().messages({
+        to: Joi.string().required().invalid(Joi.ref('from')).messages({
             'string.empty': 'Destination station (to) is required',
-            'any.required': 'Destination station (to) is required'
+            'any.required': 'Destination station (to) is required',
+            'any.invalid': 'Start and destination must be different stations'
         }),
-        citySlug: Joi.string().optional()
+        // Required: each city is routed on its own graph.
+        citySlug: Joi.string().required().messages({
+            'string.empty': 'City (citySlug) is required',
+            'any.required': 'City (citySlug) is required'
+        })
     });
 
     const { error } = schema.validate(req.body);

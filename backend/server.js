@@ -1,10 +1,5 @@
-const express = require('express');
 const dotenv = require('dotenv');
-const cors = require('cors');
 const connectDB = require('./config/db');
-const { notFound, errorHandler } = require('./middleware/errorMiddleware');
-const authRoutes = require('./routes/authRoutes');
-const pathRoutes = require('./routes/pathRoutes');
 const User = require('./models/User');
 const bcrypt = require('bcryptjs');
 
@@ -32,28 +27,7 @@ connectDB().then(async () => {
     }
 });
 
-const app = express();
-
-app.use(express.json());
-app.use(cors());
-
-// Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/path', pathRoutes);
-const stationRoutes = require('./routes/stationRoutes');
-app.use('/api/stations', stationRoutes);
-const adminRoutes = require('./routes/adminRoutes');
-app.use('/api/admin', adminRoutes);
-const cityRoutes = require('./routes/cityRoutes');
-app.use('/api/cities', cityRoutes);
-
-app.get('/', (req, res) => {
-    res.send('API is running...');
-});
-
-// Error Middleware
-app.use(notFound);
-app.use(errorHandler);
+const app = require('./app');
 
 const PORT = process.env.PORT || 5000;
 
